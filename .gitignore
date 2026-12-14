@@ -1,0 +1,28 @@
+# Only publish project files from the repository root.
+/*
+!/.gitignore
+!/.github/
+!/Cargo.toml
+!/Cargo.lock
+!/LICENSE
+!/README.md
+!/CONTRIBUTING.md
+!/docs/
+!/fixtures/
+!/scripts/
+!/src/
+!/tests/
+
+# Local files in any subdirectory.
+target/
+.env
+.env.*
+*.key
+*.pem
+*.log
+*.tmp
+*.swp
+*~
+.DS_Store
+.idea/
+.vscode/

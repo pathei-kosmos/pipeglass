@@ -1,0 +1,84 @@
+{
+  "schema_version": 2,
+  "pipeglass_version": "0.1.0",
+  "started_at": "2026-08-01T12:00:00.000000000Z",
+  "elapsed_ns": 2000000000,
+  "exit_code": 143,
+  "pipefail": true,
+  "termination": {
+    "kind": "signal",
+    "value": 15,
+    "name": "SIGTERM"
+  },
+  "supervisor_failure": null,
+  "stages": [
+    {
+      "index": 0,
+      "argv": [
+        "producer",
+        "--count",
+        "1"
+      ],
+      "display_name": "producer",
+      "pid": 101,
+      "exit": {
+        "kind": "code",
+        "value": 0
+      },
+      "observed_cpu_time_ns": 500000000,
+      "max_rss_bytes": 2097152,
+      "voluntary_context_switches": 12,
+      "involuntary_context_switches": 2,
+      "cpu_accounting_scope": "stage_root",
+      "elapsed_ns": 1500000000,
+      "last_process_state": "sleeping"
+    },
+    {
+      "index": 1,
+      "argv": [
+        "consumer",
+        "a�"
+      ],
+      "argv_bytes_hex": [
+        "636f6e73756d6572",
+        "61ff"
+      ],
+      "display_name": "consumer",
+      "pid": 102,
+      "exit": {
+        "kind": "signal",
+        "value": 15
+      },
+      "observed_cpu_time_ns": 250000000,
+      "max_rss_bytes": 4194304,
+      "voluntary_context_switches": 4,
+      "involuntary_context_switches": 1,
+      "cpu_accounting_scope": "cgroup_v2",
+      "elapsed_ns": 2000000000,
+      "last_process_state": "running",
+      "stderr_tail": "terminating"
+    }
+  ],
+  "edges": [
+    {
+      "kind": "internal",
+      "from": 0,
+      "to": 1,
+      "bytes": 1000,
+      "active_duration_ns": 2000000000,
+      "average_bytes_per_second": 500.0,
+      "peak_window_bytes_per_second": 600.0,
+      "pressure_ratio": 0.25,
+      "pressure_duration_ns": 500000000,
+      "starvation_ratio": 0.125,
+      "starvation_duration_ns": 250000000,
+      "final_state": "cancelled",
+      "buffer_mode": "auto",
+      "buffer_target_bytes": 65536,
+      "buffer_capacity_bytes": 32768,
+      "ingress_capacity_bytes": 16384,
+      "egress_capacity_bytes": 16384,
+      "buffer_degraded": true
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "top_level": [
+    "edges",
+    "elapsed_ns",
+    "exit_code",
+    "pipefail",
+    "pipeglass_version",
+    "schema_version",
+    "stages",
+    "started_at",
+    "supervisor_failure",
+    "termination"
+  ],
+  "stage_required": [
+    "argv",
+    "cpu_accounting_scope",
+    "display_name",
+    "elapsed_ns",
+    "exit",
+    "index",
+    "involuntary_context_switches",
+    "last_process_state",
+    "max_rss_bytes",
+    "observed_cpu_time_ns",
+    "pid",
+    "voluntary_context_switches"
+  ],
+  "exit": [
+    "kind",
+    "value"
+  ],
+  "termination": [
+    "kind",
+    "name",
+    "value"
+  ],
+  "edge": [
+    "active_duration_ns",
+    "average_bytes_per_second",
+    "buffer_capacity_bytes",
+    "buffer_degraded",
+    "buffer_mode",
+    "buffer_target_bytes",
+    "bytes",
+    "egress_capacity_bytes",
+    "final_state",
+    "from",
+    "ingress_capacity_bytes",
+    "kind",
+    "peak_window_bytes_per_second",
+    "pressure_duration_ns",
+    "pressure_ratio",
+    "starvation_duration_ns",
+    "starvation_ratio",
+    "to"
+  ]
+}

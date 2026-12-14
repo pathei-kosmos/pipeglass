@@ -1,0 +1,2 @@
+… ━▶ xargs ━━ 810 kB/s ━▶ decode ━━ 184 MB/s ━▶ transform ━ 42.0 MB/s ━▶ encode ━ 40.0 MB/s ━▶ sort ━ 39.0 MB/s ━▶ uniq ━ 15.0 MB/s ━▶ gzip
+✓ 322 MB relayed across 7 edges · 3.00s · peak 184 MB/s · pressure 91% · all 8 stages exited successfully
