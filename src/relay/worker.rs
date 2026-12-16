@@ -334,9 +334,43 @@ impl EdgeWorkerRuntime {
 
     fn handle_splice_would_block(&mut self) -> Result<()> {
         if !self.ingress_is_pipe {
-            self.edge.readiness = EdgeReadiness::WaitingOutput;
-            if let Some(metrics) = self.edge.metrics.as_mut() {
-                metrics.start_pressure(Instant::now());
+            // Non-pipe ingress such as a Unix or TCP socket can return EAGAIN while egress is still writable.
+            // Probe egress readiness directly instead of assuming output pressure.
+            let egress = self
+                .edge
+                .egress_write
+                .as_ref()
+                .ok_or_else(|| Error::Invariant("relay edge missing egress".to_string()))?;
+            let events = linux::ppoll_optional_relay(
+                None,
+                false,
+                Some(egress.as_fd()),
+                true,
+                self.cancel.as_fd(),
+                Some(Duration::ZERO),
+            )
+            .map_err(|source| Error::Reactor {
+                context: "failed to inspect blocked egress pipe",
+                source,
+            })?;
+            if events.cancelled {
+                self.finish(EdgeCompletion::Cancelled);
+                return Ok(());
+            }
+            if events.egress_closed {
+                self.finish(EdgeCompletion::ConsumerClosed);
+                return Ok(());
+            }
+            if !events.egress_ready {
+                self.edge.readiness = EdgeReadiness::WaitingOutput;
+                if let Some(metrics) = self.edge.metrics.as_mut() {
+                    metrics.start_pressure(Instant::now());
+                }
+            } else {
+                self.edge.readiness = EdgeReadiness::WaitingInput;
+                if let Some(metrics) = self.edge.metrics.as_mut() {
+                    metrics.stop_pressure(Instant::now());
+                }
             }
             return Ok(());
         }

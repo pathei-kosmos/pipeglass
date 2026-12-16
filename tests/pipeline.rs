@@ -2404,3 +2404,78 @@ fn observe_input_regular_file_reports_bytes_and_pressure() -> std::io::Result<()
     );
     Ok(())
 }
+
+#[test]
+fn observe_input_unix_socket_does_not_spin_while_idle() -> std::io::Result<()> {
+    let report_path = temp_path("observe-unix-socket-report.json");
+    let _ = fs::remove_file(&report_path);
+    let (reader, mut writer) = UnixStream::pair()?;
+    let reader: OwnedFd = reader.into();
+
+    let mut child = Command::new(pipeglass_bin())
+        .args([
+            "--quiet",
+            "--observe-input",
+            "--json",
+            report_path.to_str().unwrap_or_default(),
+            "--",
+            "cat",
+        ])
+        .stdin(Stdio::from(reader))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let pid = child.id() as libc::pid_t;
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| std::io::Error::other("missing stdout pipe"))?;
+
+    writer.write_all(b"hello ")?;
+    writer.flush()?;
+    thread::sleep(Duration::from_millis(400));
+    writer.write_all(b"world")?;
+    writer.flush()?;
+    drop(writer);
+
+    let mut captured = Vec::new();
+    stdout.read_to_end(&mut captured)?;
+
+    let mut status: libc::c_int = 0;
+    let mut rusage = MaybeUninit::<libc::rusage>::zeroed();
+    loop {
+        // SAFETY: `pid` identifies the locally spawned `Child`.
+        // `status` and `rusage` are writable stack storage for synchronous `wait4`.
+        let rc = unsafe { libc::wait4(pid, &raw mut status, 0, rusage.as_mut_ptr()) };
+        if rc != -1 {
+            break;
+        }
+        let err = std::io::Error::last_os_error();
+        if err.kind() != std::io::ErrorKind::Interrupted {
+            return Err(err);
+        }
+    }
+    // SAFETY: Successful `wait4` initialized `rusage`.
+    let rusage = unsafe { rusage.assume_init() };
+    assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0);
+    assert_eq!(captured, b"hello world");
+
+    let cpu_us = (rusage.ru_utime.tv_sec.max(0) as u64) * 1_000_000
+        + (rusage.ru_utime.tv_usec.max(0) as u64)
+        + (rusage.ru_stime.tv_sec.max(0) as u64) * 1_000_000
+        + (rusage.ru_stime.tv_usec.max(0) as u64);
+    assert!(
+        cpu_us < 100_000,
+        "pipeglass supervisor consumed {cpu_us} us of CPU while Unix socket was idle"
+    );
+
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report_path)?).map_err(std::io::Error::other)?;
+    let _ = fs::remove_file(&report_path);
+
+    assert_eq!(report["edges"].as_array().map(Vec::len), Some(1));
+    assert_eq!(report["edges"][0]["kind"], "input");
+    assert_eq!(report["edges"][0]["bytes"], b"hello world".len() as u64);
+    assert_eq!(report["edges"][0]["pressure_ratio"].as_f64(), Some(0.0));
+    Ok(())
+}

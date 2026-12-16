@@ -604,20 +604,9 @@ impl ControlReactor {
 
     fn observe_fallback_exits(&mut self) -> Result<()> {
         for index in 0..self.exit_sources.len() {
-            if self.exit_sources[index].observation.is_some()
-                || self.exit_sources[index].pidfd.is_some()
+            if self.exit_sources[index].observation.is_none()
+                && self.exit_sources[index].pidfd.is_none()
             {
-                continue;
-            }
-
-            let observation =
-                linux::observe_child_exit(self.exit_sources[index].pid).map_err(|source| {
-                    Error::Reactor {
-                        context: "failed to observe child exit through waitid",
-                        source,
-                    }
-                })?;
-            if observation != linux::ChildExitObservation::Running {
                 self.observe_stage_exit(index)?;
             }
         }

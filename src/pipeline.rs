@@ -147,7 +147,7 @@ pub fn run(cli: &Cli) -> Result<PipelineOutcome> {
     let mut prepared_trace = prepare_requested_trace(cli.trace.as_deref())?;
     // Only animation interposes on stderr to protect its two live lines.
     // Plain, quiet, and redirected modes inherit the real descriptor, preserving native write chunking without a userspace copy.
-    let capture_stderr = !cli.quiet && terminal_config.animated;
+    let capture_stderr = terminal_config.animated;
     let metric_demand = if terminal_config.animated || cli.json.is_some() || cli.trace.is_some() {
         MetricDemand::Detailed
     } else if cli.quiet {
@@ -314,12 +314,12 @@ pub fn run(cli: &Cli) -> Result<PipelineOutcome> {
         .collect::<Vec<_>>();
     let terminal_width = Cell::new(terminal_config.width);
     let live_renderer = RefCell::new(
-        terminal::LiveRenderer::enter(!cli.quiet && terminal_config.animated).map_err(
-            |source| Error::Reactor {
+        terminal::LiveRenderer::enter(terminal_config.animated).map_err(|source| {
+            Error::Reactor {
                 context: "failed to initialize live renderer",
                 source,
-            },
-        )?,
+            }
+        })?,
     );
     // Track this outside the renderer because orchestration emits the final summary after restoring terminal ownership.
     // Its separator depends on the last child byte forwarded, not on whether ANSI animation happened to run.
@@ -1410,7 +1410,7 @@ fn wait_stage(
         stderr_tails
             .iter()
             .find(|tail| tail.stage_index == stage.index && !tail.bytes.is_empty())
-            .map(|tail| sanitize_failure_detail(&String::from_utf8_lossy(&tail.bytes)))
+            .map(|tail| sanitize_stderr_tail(&String::from_utf8_lossy(&tail.bytes)))
             .filter(|text| !text.is_empty())
     };
 
@@ -1541,6 +1541,14 @@ fn failure_detail(stages: &[StageResult], tails: &[StderrTail]) -> Option<String
 }
 
 fn sanitize_failure_detail(line: &str) -> String {
+    sanitize_stderr_text(line, false)
+}
+
+fn sanitize_stderr_tail(text: &str) -> String {
+    sanitize_stderr_text(text, true)
+}
+
+fn sanitize_stderr_text(text: &str, preserve_newlines: bool) -> String {
     #[derive(Copy, Clone)]
     enum EscapeState {
         Text,
@@ -1552,13 +1560,15 @@ fn sanitize_failure_detail(line: &str) -> String {
 
     let mut state = EscapeState::Text;
     let mut output = String::new();
-    for character in line.chars() {
+    for character in text.chars() {
         state = match state {
             EscapeState::Text if character == '\u{1b}' => EscapeState::Escape,
             EscapeState::Text => {
                 if character == '\t' {
                     output.push(' ');
-                } else if !crate::cli::unsafe_display_control(character) {
+                } else if (preserve_newlines && character == '\n')
+                    || !crate::cli::unsafe_display_control(character)
+                {
                     output.push(character);
                 }
                 EscapeState::Text
@@ -1689,6 +1699,16 @@ mod tests {
         assert_eq!(
             sanitize_failure_detail("\u{1b}[2Jparse\t\u{202e}error\u{7}"),
             "parse error"
+        );
+    }
+
+    #[test]
+    fn stderr_tail_preserves_newlines_while_stripping_terminal_controls() {
+        let input =
+            "\u{1b}[31mfirst\u{1b}[0m line\r\n\u{1b}]0;title\u{7}second\t\u{202e}line\nthird\x07";
+        assert_eq!(
+            sanitize_stderr_tail(input),
+            "first line\nsecond line\nthird"
         );
     }
 

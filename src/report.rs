@@ -163,6 +163,9 @@ pub fn prepare_report(path: &Path) -> io::Result<PreparedReport> {
     path.file_name().ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidInput, "report path has no file name")
     })?;
+    if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir()) {
+        return Err(io::Error::from_raw_os_error(libc::EISDIR));
+    }
     let directory_handle = fs::File::open(directory)?;
     let (temporary, file) = create_temporary_report(directory)?;
     Ok(PreparedReport {
@@ -546,6 +549,19 @@ mod tests {
                 .map_err(io::Error::other)?;
 
         assert_eq!(actual, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn prepare_report_rejects_existing_directory() -> io::Result<()> {
+        let directory =
+            std::env::temp_dir().join(format!("pipeglass-report-dir-test-{}", std::process::id()));
+        fs::create_dir_all(&directory)?;
+
+        let result = prepare_report(&directory);
+        let _ = fs::remove_dir(&directory);
+        let error = result.err().expect("directory destination should fail");
+        assert_eq!(error.raw_os_error(), Some(libc::EISDIR));
         Ok(())
     }
 }

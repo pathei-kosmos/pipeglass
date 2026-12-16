@@ -263,10 +263,7 @@ fn child_post_fork_setup(
         if unsafe { libc::getppid() } != expected_ppid {
             // SAFETY: `sig` was supplied by the caller for immediate child termination when the parent vanished before `PR_SET_PDEATHSIG`.
             let _ = unsafe { libc::raise(sig) };
-            return Err(io::Error::new(
-                io::ErrorKind::BrokenPipe,
-                "parent exited before PR_SET_PDEATHSIG",
-            ));
+            return Err(io::Error::from_raw_os_error(libc::EPIPE));
         }
     }
 
@@ -1361,10 +1358,15 @@ pub fn signal_process_group_members_except(
     exclude_pid: Option<u32>,
     signal: libc::c_int,
 ) -> io::Result<()> {
+    let mut first_error = None;
     for pid in process_group_members(pgid, exclude_pid)? {
-        signal_process(pid, signal)?;
+        if let Err(error) = signal_process(pid, signal) {
+            if first_error.is_none() {
+                first_error = Some(error);
+            }
+        }
     }
-    Ok(())
+    first_error.map_or(Ok(()), Err)
 }
 
 /// Stop the supervisor after preparing child groups and terminal state.

@@ -120,9 +120,9 @@ pub fn format_duration(duration: Duration) -> String {
         };
     }
     let seconds = duration.as_secs_f64();
-    if seconds < 10.0 {
+    if seconds < 9.995 {
         format!("{seconds:.2}s")
-    } else if seconds < 100.0 {
+    } else if seconds < 99.95 {
         format!("{seconds:.1}s")
     } else {
         format!("{seconds:.0}s")
@@ -190,4 +190,17 @@ pub(crate) fn truncate_display(input: &str, max_width: usize, charset: Charset) 
 
 pub(crate) fn display_width(input: &str) -> usize {
     UnicodeWidthStr::width(input)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_duration_promotes_precision_at_rounding_boundaries() {
+        assert_eq!(format_duration(Duration::from_millis(9_994)), "9.99s");
+        assert_eq!(format_duration(Duration::from_millis(9_996)), "10.0s");
+        assert_eq!(format_duration(Duration::from_millis(99_940)), "99.9s");
+        assert_eq!(format_duration(Duration::from_millis(99_960)), "100s");
+    }
 }

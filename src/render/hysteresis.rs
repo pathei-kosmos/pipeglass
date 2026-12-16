@@ -4,6 +4,14 @@ use std::time::{Duration, Instant};
 
 use super::{RenderExit, RenderModel, RenderProcessState, layout::preferred_focus_edge};
 
+/// External boundary annotation visibility state tracked with Schmitt hysteresis.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExternalEdgeVisibility {
+    pub pressure: bool,
+    pub starvation: bool,
+    pub occupancy: bool,
+}
+
 /// Metric targets above their appearance threshold and retained until they cross the lower disappearance threshold.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AnnotationVisibility {
@@ -11,6 +19,8 @@ pub struct AnnotationVisibility {
     pub cpu_stages: Vec<bool>,
     pub starvation_edges: Vec<bool>,
     pub occupancy_edges: Vec<bool>,
+    pub external_input: ExternalEdgeVisibility,
+    pub external_output: ExternalEdgeVisibility,
 }
 
 /// Prevent contextual labels from flickering around thresholds.
@@ -67,7 +77,30 @@ impl AnnotationController {
             );
         }
 
+        self.visible.external_input = update_external_visibility(
+            self.visible.external_input,
+            model.external_input_edge.as_ref(),
+        );
+        self.visible.external_output = update_external_visibility(
+            self.visible.external_output,
+            model.external_output_edge.as_ref(),
+        );
+
         self.visible.clone()
+    }
+}
+
+fn update_external_visibility(
+    current: ExternalEdgeVisibility,
+    edge: Option<&super::RenderEdge>,
+) -> ExternalEdgeVisibility {
+    let Some(edge) = edge else {
+        return ExternalEdgeVisibility::default();
+    };
+    ExternalEdgeVisibility {
+        pressure: schmitt(current.pressure, Some(edge.pressure_ratio), 0.05, 0.03),
+        starvation: schmitt(current.starvation, Some(edge.starvation_ratio), 0.20, 0.15),
+        occupancy: schmitt(current.occupancy, edge.occupancy_ratio, 0.80, 0.70),
     }
 }
 

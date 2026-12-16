@@ -915,23 +915,45 @@ pub(super) fn render_live_status_line(
 }
 
 fn push_external_annotations(model: &RenderModel, annotations: &mut Vec<Annotation>) {
-    for (anchor, edge) in [
+    let visibility = model.annotation_visibility.as_ref();
+    for (anchor, edge, visible) in [
         (
             AnnotationAnchor::ExternalInput,
             model.external_input_edge.as_ref(),
+            visibility.map(|v| v.external_input),
         ),
         (
             AnnotationAnchor::ExternalOutput,
             model.external_output_edge.as_ref(),
+            visibility.map(|v| v.external_output),
         ),
     ] {
         let Some(edge) = edge else { continue };
-        for (label, ratio, threshold, priority) in [
-            ("pressure", edge.pressure_ratio, 0.05, 2),
-            ("starved", edge.starvation_ratio, 0.20, 4),
-            ("buffer", edge.occupancy_ratio.unwrap_or_default(), 0.80, 6),
+        for (label, ratio, threshold, priority, shown) in [
+            (
+                "pressure",
+                Some(edge.pressure_ratio),
+                0.05,
+                2,
+                visible.map(|v| v.pressure),
+            ),
+            (
+                "starved",
+                Some(edge.starvation_ratio),
+                0.20,
+                4,
+                visible.map(|v| v.starvation),
+            ),
+            (
+                "buffer",
+                edge.occupancy_ratio,
+                0.80,
+                6,
+                visible.map(|v| v.occupancy),
+            ),
         ] {
-            if ratio >= threshold {
+            let Some(ratio) = ratio else { continue };
+            if shown.unwrap_or(ratio >= threshold) {
                 annotations.push(Annotation {
                     anchor,
                     text: format!("{label} {:.0}%", ratio * 100.0),

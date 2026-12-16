@@ -51,6 +51,7 @@ struct TraceEdgeEntry {
 pub struct PreparedTrace {
     destination: PathBuf,
     writer: BufWriter<fs::File>,
+    sync_on_finish: bool,
 }
 
 impl PreparedTrace {
@@ -65,7 +66,8 @@ impl PreparedTrace {
         // mode() only applies at creation.
         // Restrict an existing file through the same descriptor before discarding its contents or writing a trace.
         let metadata = file.metadata()?;
-        if metadata.is_file() {
+        let is_file = metadata.is_file();
+        if is_file {
             if metadata.permissions().mode() & 0o077 != 0 {
                 file.set_permissions(fs::Permissions::from_mode(0o600))?;
             }
@@ -74,6 +76,7 @@ impl PreparedTrace {
         Ok(Self {
             destination: path.to_path_buf(),
             writer: BufWriter::new(file),
+            sync_on_finish: is_file,
         })
     }
 
@@ -112,14 +115,17 @@ impl PreparedTrace {
         self.writer.write_all(b"\n")
     }
 
-    /// Flush buffered trace lines and sync the underlying file to storage.
+    /// Flush buffered trace lines and sync regular files to storage.
     pub fn finish(mut self) -> io::Result<()> {
         self.writer.flush()?;
         let file = self
             .writer
             .into_inner()
             .map_err(std::io::IntoInnerError::into_error)?;
-        file.sync_all()
+        if self.sync_on_finish {
+            file.sync_all()?;
+        }
+        Ok(())
     }
 }
 
@@ -199,6 +205,14 @@ mod tests {
         assert_eq!(second["elapsed_ns"], 2_000_000_000u64);
         assert_eq!(first["edges"][0]["kind"], "internal");
         assert_eq!(first["edges"][0]["state"], "producer_eof");
+        Ok(())
+    }
+
+    #[test]
+    fn prepared_trace_allows_non_regular_destination() -> io::Result<()> {
+        let mut trace = PreparedTrace::prepare(Path::new("/dev/null"))?;
+        trace.write_snapshot(Duration::from_millis(10), &[], &[])?;
+        trace.finish()?;
         Ok(())
     }
 }

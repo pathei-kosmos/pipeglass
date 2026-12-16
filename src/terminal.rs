@@ -159,8 +159,13 @@ impl LiveRenderer {
             self.output_buffer.clear();
             write_redraw(&mut self.output_buffer, 0, &self.last_text)?;
             let mut stderr = io::stderr().lock();
-            stderr.write_all(&self.output_buffer)?;
-            stderr.flush()?;
+            if let Err(error) = stderr
+                .write_all(&self.output_buffer)
+                .and_then(|()| stderr.flush())
+            {
+                self.output_failed = true;
+                return Err(error);
+            }
             self.drawn_lines = self.last_text.lines().count().max(1);
         }
         Ok(())
@@ -375,7 +380,7 @@ fn render_config(
 ) -> TerminalRenderConfig {
     let control_allowed = stderr_is_tty && !cli.plain && !term_is_dumb;
     let color_allowed = control_allowed && !cli.no_color && !no_color_value_disables(no_color);
-    let animated = control_allowed && (!stdout_is_tty || cli.live);
+    let animated = control_allowed && !cli.quiet && (!stdout_is_tty || cli.live);
     let charset = if unicode && !term_is_dumb {
         Charset::Unicode
     } else {
@@ -509,6 +514,16 @@ mod tests {
         assert!(!config.animated);
         assert!(config.stderr_is_tty);
         assert!(!config.color_allowed);
+    }
+
+    #[test]
+    fn quiet_mode_disables_animation() {
+        for flags in [&["--quiet"][..], &["--quiet", "--live"][..]] {
+            let config = render_config(&cli(flags), [false, false, true], 80, false, None, true);
+
+            assert!(!config.animated);
+            assert!(config.stderr_is_tty);
+        }
     }
 
     #[test]

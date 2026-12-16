@@ -13,6 +13,7 @@ static NEXT_CGROUP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Temporary per-stage cgroup v2 hierarchy owned for a single pipeline run.
 pub struct StageCgroups {
+    run_name: String,
     run_dir: PathBuf,
     stage_dirs: Vec<PathBuf>,
     procs_files: Vec<Option<File>>,
@@ -37,7 +38,8 @@ impl StageCgroups {
         };
 
         let seq = NEXT_CGROUP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let run_dir = base.join(format!("pipeglass-{}-{seq}", std::process::id()));
+        let run_name = format!("pipeglass-{}-{seq}", std::process::id());
+        let run_dir = base.join(&run_name);
         fs::create_dir(&run_dir).ok()?;
 
         enable_subtree_controllers(&run_dir.join("cgroup.subtree_control"));
@@ -64,6 +66,7 @@ impl StageCgroups {
         }
 
         Some(Self {
+            run_name,
             run_dir,
             stage_dirs,
             procs_files,
@@ -86,8 +89,10 @@ impl StageCgroups {
             return false;
         };
 
-        let in_proc_cgroup = fs::read_to_string(format!("/proc/{pid}/cgroup"))
-            .is_ok_and(|contents| proc_cgroup_matches_stage(&contents, stage_index));
+        let in_proc_cgroup =
+            fs::read_to_string(format!("/proc/{pid}/cgroup")).is_ok_and(|contents| {
+                proc_cgroup_matches_stage(&contents, &self.run_name, stage_index)
+            });
         let in_procs_file = !in_proc_cgroup
             && fs::read_to_string(stage_dir.join("cgroup.procs"))
                 .is_ok_and(|contents| procs_contains_pid(&contents, pid));
@@ -202,12 +207,12 @@ pub fn parse_cgroup_memory_bytes(contents: &str) -> Option<u64> {
     contents.trim().parse::<u64>().ok()
 }
 
-/// Check whether `/proc/<pid>/cgroup` places the task inside `.../stage-<index>`.
-pub fn proc_cgroup_matches_stage(contents: &str, stage_index: usize) -> bool {
+/// Check whether `/proc/<pid>/cgroup` places the task inside `.../<run_name>/stage-<index>`.
+pub fn proc_cgroup_matches_stage(contents: &str, run_name: &str, stage_index: usize) -> bool {
     let Some(path) = parse_self_cgroup_v2_path(contents) else {
         return false;
     };
-    let expected = format!("/stage-{stage_index}");
+    let expected = format!("/{run_name}/stage-{stage_index}");
     path.ends_with(&expected)
 }
 
@@ -252,10 +257,12 @@ mod tests {
     #[test]
     fn matches_proc_cgroup_stage_suffix() {
         let cgroup = "0::/user.slice/pipeglass-123-0/stage-2\n";
-        assert!(proc_cgroup_matches_stage(cgroup, 2));
-        assert!(!proc_cgroup_matches_stage(cgroup, 1));
+        assert!(proc_cgroup_matches_stage(cgroup, "pipeglass-123-0", 2));
+        assert!(!proc_cgroup_matches_stage(cgroup, "pipeglass-123-0", 1));
+        assert!(!proc_cgroup_matches_stage(cgroup, "pipeglass-999-0", 2));
         assert!(!proc_cgroup_matches_stage(
             "0::/user.slice/pipeglass-123-0\n",
+            "pipeglass-123-0",
             0
         ));
     }

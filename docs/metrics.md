@@ -133,7 +133,7 @@ See [worker readiness](architecture.md#worker-readiness) for the final states an
 
 The renderer shows failures first, followed by stopped or uninterruptible processes, pressure, high CPU, starvation, draining and occupancy. Structured layout offsets anchor labels to the exact model item even when stage names repeat or are truncated.
 
-Internal connections and stages use separate thresholds to show and hide labels.
+Connections and stages use separate thresholds to show and hide labels.
 
 | Signal | Enter | Leave |
 | --- | ---: | ---: |
